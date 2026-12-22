@@ -1581,6 +1581,7 @@ footer button {
 .shift-picker input, .shift-picker button { border: 1px solid currentColor; border-radius: 8px; padding: 0.4rem 0.7rem; }
 .shift-picker button:disabled { opacity: 0.4; }
 .shift-time { display: inline-flex; }
+.shift-picker .shift-revert, .text-button.shift-revert { color: #a13d3d; }
 .shift-picker .shift-time button:first-child { border-radius: 8px 0 0 8px; }
 .shift-picker .shift-time button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
 .calendar-day.is-picked { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 10px; }

@@ -49,6 +49,7 @@ import {
   shiftAlarm,
   shiftDate,
   shiftTime,
+  withShiftDay,
   type ShiftOverride,
   tones,
   type Alarm,
@@ -846,6 +847,22 @@ function Home() {
                         )}
                         {!selectedVacation && !selectedChange && !selectedShifts.length && (
                           <p>Un día sin alarmas. Disfruta del descanso.</p>
+                        )}
+                        {selectedChange && (
+                          <button
+                            className="text-button shift-revert"
+                            disabled={saving}
+                            onClick={() =>
+                              void persist({
+                                shifts: withShiftDay(shifts, {
+                                  date: dateKey(selectedDay),
+                                  hours: [],
+                                }),
+                              })
+                            }
+                          >
+                            Quitar cambio de turno
+                          </button>
                         )}
                         <button
                           className="text-button"

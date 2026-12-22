@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { shiftsByDate, type ShiftOverride } from '@/lib/alarms'
+import { shiftsByDate, withShiftDay, type ShiftOverride } from '@/lib/alarms'
 
 type Props = {
   active: boolean
@@ -32,9 +32,8 @@ export function ShiftPicker({ active, picked, shifts, saving, onToggle, onChange
     if (!editing?.to) return
     const { date, from, to } = editing
     if (from !== to) {
-      // Se sustituye solo la hora de esta fecha, sin duplicar una que ya tuviera.
-      const rest = shifts.filter((s) => s.date !== date || (s.hour !== from && s.hour !== to))
-      if (!(await onChange([...rest, { date, hour: to }]))) return
+      const hours = (byDate.get(date) ?? []).map((h) => (h === from ? to : h))
+      if (!(await onChange(withShiftDay(shifts, { date, hours })))) return
     }
     setEditing(null)
   }
@@ -103,7 +102,10 @@ export function ShiftPicker({ active, picked, shifts, saving, onToggle, onChange
                       type="button"
                       disabled={saving}
                       aria-label={`Quitar la alarma de las ${time} del ${label(date)}`}
-                      onClick={() => void onChange(shifts.filter((s) => s.date !== date || s.hour !== time))}
+                      onClick={() => {
+                        const hours = (byDate.get(date) ?? []).filter((h) => h !== time)
+                        void onChange(withShiftDay(shifts, { date, hours }))
+                      }}
                     >
                       ✕
                     </button>
@@ -113,6 +115,20 @@ export function ShiftPicker({ active, picked, shifts, saving, onToggle, onChange
               <button type="button" disabled={saving || !hour} onClick={() => add([date], hour)}>
                 + {hour}
               </button>
+              {byDate.has(date) && (
+                <button
+                  type="button"
+                  className="shift-revert"
+                  disabled={saving}
+                  aria-label={`Quitar el cambio de turno del ${label(date)}`}
+                  onClick={() => {
+                    if (editing?.date === date) setEditing(null)
+                    void onChange(withShiftDay(shifts, { date, hours: [] }))
+                  }}
+                >
+                  Quitar cambio
+                </button>
+              )}
             </div>
           </li>
         ))}

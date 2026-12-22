@@ -64,6 +64,18 @@ export function shiftsByDate(shifts: ShiftOverride[]) {
   for (const s of shifts) map.set(s.date, [...(map.get(s.date) ?? []), s.hour].sort())
   return map as ReadonlyMap<string, string[]>
 }
+/** El cambio de turno de una sola fecha. */
+export type ShiftDay = { date: string; hours: string[] }
+/**
+ * Sustituye el cambio de una fecha sin tocar las demás.
+ * Sin horas, la fecha vuelve a su ciclo normal.
+ */
+export function withShiftDay(shifts: ShiftOverride[], { date, hours }: ShiftDay) {
+  return [
+    ...shifts.filter((s) => s.date !== date),
+    ...[...new Set(hours)].sort().map((hour) => ({ date, hour })),
+  ]
+}
 /** Hora del ciclo en una fecha; en un día con cambio de turno queda en pausa. */
 export function timeOn(a: Alarm, date: Date, shifts?: ReadonlyMap<string, string[]>) {
   return shifts?.has(dateKey(date)) ? null : shiftTime(a, date)
