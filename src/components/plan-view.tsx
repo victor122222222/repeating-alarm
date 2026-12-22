@@ -17,7 +17,7 @@ import {
   type Alarm,
 } from '@/lib/alarms'
 import type { ShiftOverride } from '@/lib/alarms-store'
-import { ShiftPicker } from './ShiftPicker'
+import { ShiftPicker } from '../ShiftPicker'
 
 export function shiftIcon(time: string) {
   const hour = Number(time.slice(0, 2))
