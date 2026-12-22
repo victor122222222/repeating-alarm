@@ -879,7 +879,8 @@ h2 {
 }
 .legend {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   margin: 20px 0 21px;
   justify-content: center;
 }
@@ -1566,6 +1567,13 @@ footer button {
 .vacation-hint{font-size:10px;color:#a5672a;margin:-12px 0 12px}
 .calendar-day.is-vacation{background:#fbecd6}
 .vacation-dot{background:#e0a35a}
+.calendar-day.is-shift{background:#e6dbf7;color:#5b3f91}
+.calendar-day.is-today.is-shift{background:#8b6cc4;color:#fff;box-shadow:inset 0 0 0 2px #527040}
+.calendar-day.is-today.is-shift i{background:#fff}
+.shift-dot,.legend .shift-dot{background:#8b6cc4}
+.calendar-summary > .shift-summary{flex:0 0 100%;color:#5b3f91;background:#f1eafc;border-radius:9px;padding:10px 12px;margin-bottom:8px}
+.shift-summary strong{font-size:11px}
+.calendar-summary .shift-summary p{color:#5b3f91;font-size:16px;font-weight:600;margin:4px 0 0}
 .cycle-preview .now{outline:1px solid #698c53}
 
 .shift-picker { display: grid; gap: 0.5rem; margin-bottom: 1rem; }

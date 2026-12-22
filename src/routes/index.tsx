@@ -48,6 +48,7 @@ import {
   timeOn,
   shiftAlarm,
   shiftDate,
+  shiftTime,
   type ShiftOverride,
   tones,
   type Alarm,
@@ -300,16 +301,15 @@ function Home() {
       )
   }
   const selectedVacation = selectedDay && vacationSet.has(dateKey(selectedDay))
-  const selectedShifts = selectedDay
-    ? [
-        ...alarms
+  // Horas de cambio de turno del día elegido; si las hay, sustituyen al ciclo.
+  const selectedChange = selectedDay ? shiftMap.get(dateKey(selectedDay)) : undefined
+  const selectedShifts =
+    selectedDay && !selectedChange
+      ? alarms
           .filter((a) => a.enabled)
-          .map((a) => ({ a, time: timeOn(a, selectedDay, shiftMap) })),
-        ...shifts
-          .filter((x) => x.date === dateKey(selectedDay))
-          .map((x) => ({ a: shiftAlarm(x), time: x.hour })),
-      ].filter((x) => x.time)
-    : []
+          .map((a) => ({ a, time: shiftTime(a, selectedDay) }))
+          .filter((x) => x.time)
+      : []
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -746,16 +746,17 @@ function Home() {
                     ))}
                     {calendar.map((d) => {
                       const vacation = vacationSet.has(dateKey(d))
+                      const shift = !vacation && shiftMap.has(dateKey(d))
                       const work = alarms.some(
                         (a) => a.enabled && timeOn(a, d, shiftMap),
-                      ) || shiftMap.has(dateKey(d))
+                      )
                       const chosen = shiftMode && picked.includes(dateKey(d))
                       return (
                         <button
                           aria-label={`${d.toLocaleDateString('es', {
                             day: 'numeric',
                             month: 'long',
-                          })}${vacation ? ', vacaciones' : ''}`}
+                          })}${vacation ? ', vacaciones' : ''}${shift ? ', cambio de turno' : ''}`}
                           aria-pressed={shiftMode ? chosen : vacationMode ? vacation : undefined}
                           key={dateKey(d)}
                           onClick={() => {
@@ -767,14 +768,16 @@ function Home() {
                               )
                             } else if (vacationMode) void toggleVacation(d)
                           }}
-                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''} ${chosen ? 'is-picked' : ''}`}
+                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''} ${shift ? 'is-shift' : ''} ${chosen ? 'is-picked' : ''}`}
                         >
                           <span>{d.getDate()}</span>
                           <i
                             className={
                               vacation
                                 ? 'vacation-dot'
-                                : work
+                                : shift
+                                  ? 'shift-dot'
+                                  : work
                                   ? 'work-dot'
                                   : 'rest-dot'
                             }
@@ -789,6 +792,9 @@ function Home() {
                     </span>
                     <span>
                       <i className="rest-dot" /> Descanso
+                    </span>
+                    <span>
+                      <i className="shift-dot" /> Cambio de turno
                     </span>
                     <span>
                       <i className="vacation-dot" /> Vacaciones
@@ -823,6 +829,13 @@ function Home() {
                           <p>
                             De vacaciones: no sonará ninguna alarma este día.
                           </p>
+                        ) : selectedChange ? (
+                          <div className="shift-summary">
+                            <strong>Cambio de turno</strong>
+                            {selectedChange.map((time) => (
+                              <p key={time}>{time}</p>
+                            ))}
+                          </div>
                         ) : (
                           selectedShifts.map(({ a, time }) => (
                             <p key={a.id}>
@@ -831,7 +844,7 @@ function Home() {
                             </p>
                           ))
                         )}
-                        {!selectedVacation && !selectedShifts.length && (
+                        {!selectedVacation && !selectedChange && !selectedShifts.length && (
                           <p>Un día sin alarmas. Disfruta del descanso.</p>
                         )}
                         <button
