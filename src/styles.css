@@ -1567,3 +1567,8 @@ footer button {
 .calendar-day.is-vacation{background:#fbecd6}
 .vacation-dot{background:#e0a35a}
 .cycle-preview .now{outline:1px solid #698c53}
+
+.shift-picker { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
+.shift-picker-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.shift-picker input, .shift-picker button { border: 1px solid currentColor; border-radius: 8px; padding: 0.4rem 0.7rem; }
+.shift-picker button:disabled { opacity: 0.4; }

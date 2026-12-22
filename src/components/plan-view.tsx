@@ -16,8 +16,6 @@ import {
   MAX_DAYS,
   type Alarm,
 } from '@/lib/alarms'
-import type { ShiftOverride } from '@/lib/alarms-store'
-import { ShiftPicker } from './ShiftPicker'
 
 export function shiftIcon(time: string) {
   const hour = Number(time.slice(0, 2))
@@ -29,7 +27,6 @@ export function PlanView({
   plan,
   today,
   vacations,
-  shifts,
   saving,
   onSelect,
   onNew,
@@ -37,13 +34,11 @@ export function PlanView({
   onToggle,
   onDay,
   onAddDay,
-  onShiftsChange,
 }: {
   alarms: Alarm[]
   plan: Alarm | undefined
   today: Date
   vacations: ReadonlySet<string>
-  shifts: ShiftOverride[]
   saving: boolean
   onSelect: (id: string) => void
   onNew: () => void
@@ -51,7 +46,6 @@ export function PlanView({
   onToggle: (plan: Alarm, enabled: boolean) => void
   onDay: (plan: Alarm, index: number) => void
   onAddDay: (plan: Alarm) => void
-  onShiftsChange: (shifts: ShiftOverride[]) => void
 }) {
   const todayIndex = plan ? cycleIndex(plan, today) : null
   const tomorrow = new Date(
@@ -180,8 +174,6 @@ export function PlanView({
           </button>
         </div>
       )}
-
-      <ShiftPicker shifts={shifts} onChange={onShiftsChange} />
     </section>
   )
 }

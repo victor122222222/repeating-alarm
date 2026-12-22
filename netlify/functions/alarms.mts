@@ -24,6 +24,10 @@ export default async (req: Request, context: Context) => {
   const body = z.object({
     alarms: z.array(alarm).max(100),
     vacations: z.array(z.iso.date()).max(1000),
+    shifts: z
+      .array(z.object({ date: z.iso.date(), hour: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }))
+      .max(1000)
+      .default([]),
   })
   if (!['GET', 'PUT'].includes(req.method))
     return new Response('Método no permitido', { status: 405 })
@@ -57,6 +61,7 @@ export default async (req: Request, context: Context) => {
       const data = {
         alarms: parsed.data.alarms,
         vacations: [...new Set(parsed.data.vacations)].sort(),
+        shifts: parsed.data.shifts,
       }
       await db
         .insert(schedules)
@@ -72,7 +77,7 @@ export default async (req: Request, context: Context) => {
       .where(eq(schedules.owner, owner))
     if (row)
       return Response.json(
-        { alarms: row.alarms.map(normalize), vacations: row.vacations },
+        { alarms: row.alarms.map(normalize), vacations: row.vacations, shifts: row.shifts },
         {
           headers: { 'Cache-Control': 'no-store' },
         },
@@ -83,7 +88,7 @@ export default async (req: Request, context: Context) => {
       .values({ owner, alarms: initial })
       .onConflictDoNothing()
     return Response.json(
-      { alarms: initial, vacations: [] },
+      { alarms: initial, vacations: [], shifts: [] },
       { headers: { 'Cache-Control': 'no-store' } },
     )
   } catch {

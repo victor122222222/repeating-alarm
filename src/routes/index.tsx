@@ -44,11 +44,11 @@ import {
   dateKey,
   MAX_DAYS,
   nextAlarm,
-  shiftTime,
   shiftsByDate,
+  timeOn,
+  type ShiftOverride,
   tones,
   type Alarm,
-  type ShiftOverride,
 } from '@/lib/alarms'
 import { playTone } from '@/lib/sound'
 import { loadSchedule, saveSchedule } from '@/lib/alarms-store'
@@ -58,6 +58,7 @@ import {
   syncNativeAlarms,
   testNativeAlarm,
 } from '@/lib/native-alarms'
+import { ShiftPicker } from '@/components/shift-picker'
 import { PlanView } from '@/components/plan-view'
 import { SlideToUnlock } from '@/components/slide-to-unlock'
 
@@ -65,6 +66,7 @@ export const Route = createFileRoute('/')({ component: Home })
 const days = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 const icons = [Sunrise, Sun, Moon]
 const hm = (d: Date) => d.toTimeString().slice(0, 5)
+// El puente de la app Android no cambia mientras la página está abierta.
 const noSubscribe = () => () => {}
 type DayEdit = {
   planId: string
@@ -72,13 +74,12 @@ type DayEdit = {
   time: string | null
   isNew: boolean
 }
-
 function Home() {
   const [alarms, setAlarms] = useState<Alarm[]>([])
   const [vacations, setVacations] = useState<string[]>([])
-  const [shifts, setShifts] = useState<ShiftOverride[]>([])  // ← NUEVO
   const vacationSet = useMemo(() => new Set(vacations), [vacations])
-  const shiftMap = useMemo(() => shiftsByDate(shifts), [shifts])  // ← NUEVO
+  const [shifts, setShifts] = useState<ShiftOverride[]>([])
+  const shiftMap = useMemo(() => shiftsByDate(shifts), [shifts])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -98,11 +99,11 @@ function Home() {
     key: string
   } | null>(null)
   const [sound, setSound] = useState(false)
+  // Verdadero solo dentro de la app Android; en el servidor y en un navegador es falso.
   const native = useSyncExternalStore(noSubscribe, isNativeApp, () => false)
   const [selectedDay, setSelectedDay] = useState<Date | null>(null)
   const audio = useRef<AudioContext | null>(null)
   const fired = useRef(new Set<string>())
-
   async function load() {
     setLoading(true)
     setFailed(false)
@@ -110,55 +111,44 @@ function Home() {
       const data = await loadSchedule()
       setAlarms(data.alarms)
       setVacations(data.vacations)
-      setShifts(data.shifts)  // ← NUEVO
+      setShifts(data.shifts ?? [])
     } catch {
       setFailed(true)
     } finally {
       setLoading(false)
     }
   }
-
   useEffect(() => {
     void load()
     setNow(new Date())
     const timer = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(timer)
   }, [])
-
   function play(tone = 'Sirena') {
     if (audio.current) playTone(audio.current, tone)
   }
-
-  // Sincroniza la programación nativa con alarmas + vacaciones + turnos.
+  // Dentro de la app Android, la app nativa hace sonar las alarmas con el móvil bloqueado.
+  // Aquí solo le entregamos las próximas; la web no debe sonar a la vez.
   useEffect(() => {
     if (loading || failed) return
     syncNativeAlarms(
       alarms,
-      (a, from, sh) => nextAlarm(a, from, vacationSet, sh),  // ← pasa sh
-      shiftMap,                                              // ← pasa turnos
+      (a, from) => nextAlarm(a, from, vacationSet, shiftMap),
+      shiftMap,
     )
   }, [alarms, vacationSet, shiftMap, loading, failed])
-
-  // Hace sonar la alarma. Un turno especial manda sobre el ciclo normal y sobre
-  // las vacaciones (es una decisión explícita del usuario).
   useEffect(() => {
-    if (native || !now) return
-    const todayKey = dateKey(now)
-    const shiftToday = shiftMap?.get(todayKey)
-    if (!shiftToday && vacationSet.has(todayKey)) return
+    if (native || !now || vacationSet.has(dateKey(now))) return
     for (const a of alarms) {
-      if (!a.enabled) continue
-      const time = shiftToday ?? shiftTime(a, now)  // ← override si hay turno
-      if (!time) continue
-      const key = `${a.id}-${todayKey}-${time}`
-      if (time === hm(now) && !fired.current.has(key)) {
+      const time = timeOn(a, now, shiftMap)
+      const key = `${a.id}-${dateKey(now)}-${time}`
+      if (a.enabled && time === hm(now) && !fired.current.has(key)) {
         fired.current.add(key)
         setRinging({ alarm: a, time, key })
-        break  // solo una alarma a la vez
       }
     }
   }, [now, alarms, vacationSet, shiftMap, native])
-
+  // Suena y vibra sin parar hasta que se desliza el control de desbloqueo.
   useEffect(() => {
     if (!ringing) return
     const ring = () => {
@@ -172,23 +162,18 @@ function Home() {
       navigator.vibrate?.(0)
     }
   }, [ringing, sound])
-
-  async function persist(next: {
-    alarms?: Alarm[]
-    vacations?: string[]
-    shifts?: ShiftOverride[]
-  }) {
+  async function persist(next: { alarms?: Alarm[]; vacations?: string[]; shifts?: ShiftOverride[] }) {
     setSaving(true)
     try {
       const body = {
         alarms: next.alarms ?? alarms,
         vacations: next.vacations ?? vacations,
-        shifts: next.shifts ?? shifts,  // ← NUEVO
+        shifts: next.shifts ?? shifts,
       }
       const saved = await saveSchedule(body)
       setAlarms(saved.alarms)
       setVacations(saved.vacations)
-      setShifts(saved.shifts)  // ← NUEVO
+      setShifts(saved.shifts ?? [])
       return true
     } catch {
       toast.error('No se han guardado los cambios. Vuelve a intentarlo.')
@@ -197,7 +182,6 @@ function Home() {
       setSaving(false)
     }
   }
-
   async function enableSound() {
     try {
       audio.current ??= new AudioContext()
@@ -209,10 +193,9 @@ function Home() {
       toast.error('Este navegador no permite activar el audio.')
     }
   }
-
   const today = now ?? new Date('2026-10-25T12:00:00')
   const upcoming = alarms
-    .map((a) => ({ alarm: a, date: nextAlarm(a, today, vacationSet, shiftMap) }))  // ← shiftMap
+    .map((a) => ({ alarm: a, date: nextAlarm(a, today, vacationSet, shiftMap) }))
     .filter((x) => x.date)
     .sort((a, b) => a.date!.getTime() - b.date!.getTime())
   const next = upcoming[0]
@@ -251,7 +234,6 @@ function Home() {
   )
   const plan = alarms.find((a) => a.id === planId) ?? alarms[0]
   const dayPlan = alarms.find((a) => a.id === dayEdit?.planId)
-
   function newAlarm() {
     setQuickTime('07:00')
     setEdit({
@@ -263,17 +245,14 @@ function Home() {
       days: cycle(4, 2, '07:00'),
     })
   }
-
   function editAlarm(a: Alarm) {
     setQuickTime(a.days.find(Boolean) ?? '07:00')
     setEdit({ ...a, days: [...a.days] })
   }
-
   const togglePlan = (a: Alarm, enabled: boolean) =>
     void persist({
       alarms: alarms.map((x) => (x.id === a.id ? { ...x, enabled } : x)),
     })
-
   async function saveDay(d: DayEdit) {
     const p = alarms.find((a) => a.id === d.planId)
     if (!p) return null
@@ -286,7 +265,6 @@ function Home() {
     })
     return ok ? days : null
   }
-
   async function toggleVacation(d: Date) {
     if (saving) return
     const key = dateKey(d)
@@ -304,16 +282,13 @@ function Home() {
           : 'Vacaciones quitadas de este día',
       )
   }
-
   const selectedVacation = selectedDay && vacationSet.has(dateKey(selectedDay))
-  const selectedShift = selectedDay ? shiftMap?.get(dateKey(selectedDay)) : undefined
   const selectedShifts = selectedDay
     ? alarms
         .filter((a) => a.enabled)
-        .map((a) => ({ a, time: shiftTime(a, selectedDay) }))
+        .map((a) => ({ a, time: timeOn(a, selectedDay, shiftMap) }))
         .filter((x) => x.time)
     : []
-
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -505,6 +480,13 @@ function Home() {
                 </div>
                 <span className="banner-caption">Un nuevo día. A tu hora.</span>
               </section>
+              {view === 'Calendario' && !loading && !failed && (
+                <ShiftPicker
+                  shifts={shifts}
+                  saving={saving}
+                  onChange={(next) => void persist({ shifts: next })}
+                />
+              )}
               <div
                 className={`content-grid ${view === 'Calendario' ? 'calendar-view' : ''}`}
               >
@@ -514,7 +496,6 @@ function Home() {
                     plan={plan}
                     today={today}
                     vacations={vacationSet}
-                    shifts={shifts}  // ← NUEVO
                     saving={saving}
                     onSelect={setPlanId}
                     onNew={newAlarm}
@@ -532,12 +513,10 @@ function Home() {
                       setDayEdit({
                         planId: p.id,
                         index: p.days.length,
-                        time:
-                          p.days.slice().reverse().find(Boolean) ?? '07:00',
+                        time: p.days.slice().reverse().find(Boolean) ?? '07:00',
                         isNew: true,
                       })
                     }
-                    onShiftsChange={(nuevos) => void persist({ shifts: nuevos })}  // ← NUEVO
                   />
                 ) : (
                 <section className="alarms-section">
@@ -583,12 +562,7 @@ function Home() {
                   ) : (
                     visible.map((a, i) => {
                       const Icon = icons[i % 3]
-                      const upcomingDate = nextAlarm(
-                        a,
-                        today,
-                        vacationSet,
-                        shiftMap,  // ← NUEVO
-                      )
+                      const upcomingDate = nextAlarm(a, today, vacationSet, shiftMap)
                       return (
                         <article
                           className={`alarm-card ${!a.enabled ? 'paused' : ''}`}
@@ -755,10 +729,9 @@ function Home() {
                     ))}
                     {calendar.map((d) => {
                       const vacation = vacationSet.has(dateKey(d))
-                      const hasShift = Boolean(shiftMap?.get(dateKey(d)))
-                      const work =
-                        hasShift ||
-                        alarms.some((a) => a.enabled && shiftTime(a, d))
+                      const work = alarms.some(
+                        (a) => a.enabled && timeOn(a, d, shiftMap),
+                      )
                       return (
                         <button
                           aria-label={`${d.toLocaleDateString('es', {
@@ -811,28 +784,19 @@ function Home() {
                             month: 'long',
                           })}
                         </h3>
-                        {selectedShift ? (  // ← NUEVO
-                          <>
-                            <p className="shift-override">
-                              <Clock3 size={13} /> Cambio de turno a las{' '}
-                              {selectedShift}
-                            </p>
-                            {alarms.filter((a) => a.enabled).length === 0 && (
-                              <p>No hay alarmas activas.</p>
-                            )}
-                          </>
-                        ) : selectedVacation ? (
+                        {selectedVacation ? (
                           <p>
                             De vacaciones: no sonará ninguna alarma este día.
                           </p>
-                        ) : selectedShifts.length ? (
+                        ) : (
                           selectedShifts.map(({ a, time }) => (
                             <p key={a.id}>
                               {time} · {a.name} · Día{' '}
                               {(cycleIndex(a, selectedDay) ?? 0) + 1}
                             </p>
                           ))
-                        ) : (
+                        )}
+                        {!selectedVacation && !selectedShifts.length && (
                           <p>Un día sin alarmas. Disfruta del descanso.</p>
                         )}
                         <button

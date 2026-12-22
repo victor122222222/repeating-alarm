@@ -84,7 +84,9 @@ export function upcomingEvents<A extends AlarmLike>(
   now: Date = new Date(),
   horizonDays: number = HORIZON_DAYS,
   maxEvents: number = MAX_EVENTS,
+  shiftDates?: ReadonlyMap<string, string>,
 ): NativeEvent[] {
+  const used = new Set<number>()
   const limit = now.getTime() + horizonDays * 86_400_000
   const events: NativeEvent[] = []
   for (const alarm of alarms) {
@@ -94,6 +96,12 @@ export function upcomingEvents<A extends AlarmLike>(
     for (let i = 0; i <= horizonDays + 1; i++) {
       const when = next(alarm, from)
       if (!when || when.getTime() > limit) break
+      from = when
+      const day = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`
+      if (shiftDates?.has(day)) {
+        if (used.has(when.getTime())) continue
+        used.add(when.getTime())
+      }
       events.push({
         id: `${alarm.id}:${when.getTime()}`,
         ts: when.getTime(),
@@ -101,7 +109,6 @@ export function upcomingEvents<A extends AlarmLike>(
         hora: `${pad(when.getHours())}:${pad(when.getMinutes())}`,
         tono: alarm.tone,
       })
-      from = when
     }
   }
   return events.sort((a, b) => a.ts - b.ts).slice(0, maxEvents)
@@ -115,12 +122,20 @@ export function upcomingEvents<A extends AlarmLike>(
 export function syncNativeAlarms<A extends AlarmLike>(
   alarms: A[],
   next: (alarm: A, from: Date) => Date | null,
+  shiftDates?: ReadonlyMap<string, string>,
 ): boolean {
   const b = bridge()
   if (!b) return false
   try {
     const result = JSON.parse(
-      b.programar(JSON.stringify(upcomingEvents(alarms, next))),
+      b.programar(JSON.stringify(upcomingEvents(
+        alarms,
+        next,
+        new Date(),
+        HORIZON_DAYS,
+        MAX_EVENTS,
+        shiftDates,
+      ))),
     ) as { ok: boolean }
     return result.ok === true
   } catch {

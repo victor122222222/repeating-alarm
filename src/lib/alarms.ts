@@ -58,20 +58,28 @@ export function dateForDay(a: Alarm, index: number, from: Date) {
   const delta = (index - (offset % len) + len) % len
   return new Date(from.getFullYear(), from.getMonth(), from.getDate() + delta)
 }
+export type ShiftOverride = { date: string; hour: string }
+export const shiftsByDate = (shifts: ShiftOverride[]): ReadonlyMap<string, string> =>
+  new Map(shifts.map((s) => [s.date, s.hour]))
+/** Hora de una alarma en una fecha: la del cambio de turno si lo hay. */
+export function timeOn(a: Alarm, date: Date, shifts?: ReadonlyMap<string, string>) {
+  return shifts?.get(dateKey(date)) ?? shiftTime(a, date)
+}
 export function nextAlarm(
   a: Alarm,
   now: Date,
   vacations: ReadonlySet<string>,
+  shifts?: ReadonlyMap<string, string>,
 ): Date | null {
   if (!a.enabled || !a.days.some(Boolean)) return null
   const [year, month, day] = startParts(a)
   const first = new Date(year, month - 1, day)
-  const base = first > now ? first : now
+  const base = first > now && !shifts?.size ? first : now
   // Margen extra para saltar periodos largos de vacaciones.
   for (let i = 0; i <= a.days.length + 400; i++) {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i)
     if (vacations.has(dateKey(d))) continue
-    const time = shiftTime(a, d)
+    const time = timeOn(a, d, shifts)
     if (!time) continue
     const [h, m] = time.split(':').map(Number)
     d.setHours(h, m, 0, 0)

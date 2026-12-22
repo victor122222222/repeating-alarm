@@ -5,6 +5,7 @@ import {
   normalize,
   tones,
   type Alarm,
+  type ShiftOverride,
 } from './alarms'
 import {
   hasLocalData,
@@ -16,7 +17,7 @@ import {
  * Dónde viven las alarmas. En un navegador, en el servidor (`/api/alarms`, ligado a una
  * cookie). Dentro de la app Android, en el propio móvil, sin depender de ningún servidor.
  */
-export type Schedule = { alarms: Alarm[]; vacations: string[] }
+export type Schedule = { alarms: Alarm[]; vacations: string[]; shifts: ShiftOverride[] }
 
 const HOUR = /^([01]\d|2[0-3]):[0-5]\d$/
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -41,9 +42,17 @@ function isRealDate(value: unknown): value is string {
 export function validateSchedule(input: unknown): Schedule {
   const fail = () => new Error('Datos de alarmas no válidos')
   if (typeof input !== 'object' || input === null) throw fail()
-  const { alarms, vacations } = input as Record<string, unknown>
+  const { alarms, vacations, shifts = [] } = input as Record<string, unknown>
   if (!Array.isArray(alarms) || alarms.length > MAX_ALARMS) throw fail()
   if (!Array.isArray(vacations) || vacations.length > MAX_VACATIONS) throw fail()
+
+  if (!Array.isArray(shifts) || shifts.length > MAX_VACATIONS) throw fail()
+  const byDate = new Map<string, string>()
+  for (const s of shifts as Partial<ShiftOverride>[]) {
+    if (!s || !isRealDate(s.date) || typeof s.hour !== 'string' || !HOUR.test(s.hour))
+      throw fail()
+    byDate.set(s.date, s.hour)
+  }
 
   const cleanAlarms = alarms.map((raw): Alarm => {
     if (typeof raw !== 'object' || raw === null) throw fail()
@@ -81,6 +90,9 @@ export function validateSchedule(input: unknown): Schedule {
   return {
     alarms: cleanAlarms,
     vacations: [...new Set(cleanVacations)].sort(),
+    shifts: [...byDate]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, hour]) => ({ date, hour })),
   }
 }
 
@@ -93,16 +105,18 @@ export async function loadSchedule(): Promise<Schedule> {
       const initial: Schedule = {
         alarms: examples(dateKey(new Date())),
         vacations: [],
+        shifts: [],
       }
       writeLocalData(initial)
       return initial
     }
     if (typeof stored !== 'object') throw new Error('Datos guardados dañados')
-    const { alarms, vacations } = stored as Partial<Schedule>
+    const { alarms, vacations, shifts } = stored as Partial<Schedule>
     if (!Array.isArray(alarms)) throw new Error('Datos guardados dañados')
     return {
       alarms: alarms.map(normalize),
       vacations: Array.isArray(vacations) ? vacations : [],
+      shifts: Array.isArray(shifts) ? shifts : [],
     }
   }
   const res = await fetch('/api/alarms')
