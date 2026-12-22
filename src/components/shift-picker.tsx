@@ -1,39 +1,68 @@
 import { useState } from 'react'
-import type { ShiftOverride } from '@/lib/alarms'
+import { shiftsByDate, type ShiftOverride } from '@/lib/alarms'
 
 type Props = {
+  active: boolean
+  picked: string[]
   shifts: ShiftOverride[]
   saving: boolean
-  onChange: (shifts: ShiftOverride[]) => void
+  onToggle: () => void
+  onChange: (shifts: ShiftOverride[]) => Promise<boolean>
 }
 
-/** Días concretos en los que las alarmas suenan a otra hora. El ciclo no cambia. */
-export function ShiftPicker({ shifts, saving, onChange }: Props) {
-  const [date, setDate] = useState('')
-  const [hour, setHour] = useState('06:00')
+const label = (date: string) => date.split('-').reverse().join('/')
 
-  const add = () => {
-    if (!date || !hour) return
-    const next = shifts.filter((s) => s.date !== date)
-    next.push({ date, hour })
-    onChange(next.sort((a, b) => a.date.localeCompare(b.date)))
-    setDate('')
+/** Selección de varios días en el calendario y alarmas propias para cada uno. */
+export function ShiftPicker({ active, picked, shifts, saving, onToggle, onChange }: Props) {
+  const [hour, setHour] = useState('06:00')
+  const byDate = shiftsByDate(shifts)
+  // Con la selección activa se ven los días elegidos; si no, todos los guardados.
+  const dates = (active ? [...picked] : [...byDate.keys()]).sort()
+
+  const add = (targets: string[], time: string) => {
+    const added = targets
+      .filter((date) => !byDate.get(date)?.includes(time))
+      .map((date) => ({ date, hour: time }))
+    if (added.length) void onChange([...shifts, ...added])
   }
 
   return (
     <section className="shift-picker">
       <h3>Cambios de turno</h3>
-      <p>En estas fechas la alarma normal se pausa y suena a la hora indicada.</p>
-      <div className="shift-picker-row">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Fecha del cambio de turno" />
-        <input type="time" value={hour} onChange={(e) => setHour(e.target.value)} aria-label="Hora del cambio de turno" />
-        <button type="button" onClick={add} disabled={saving || !date || !hour}>Añadir turno</button>
-      </div>
+      <button type="button" aria-pressed={active} onClick={onToggle}>
+        {active ? 'Terminar selección' : 'Seleccionar días en el calendario'}
+      </button>
+      {active && (
+        <>
+          <p>Toca los días del calendario. En ellos la alarma normal queda en pausa.</p>
+          <div className="shift-picker-row">
+            <input type="time" value={hour} onChange={(e) => setHour(e.target.value)} aria-label="Hora de la alarma" />
+            <button type="button" disabled={saving || !hour || !picked.length} onClick={() => add(picked, hour)}>
+              Añadir a {picked.length} {picked.length === 1 ? 'día' : 'días'}
+            </button>
+          </div>
+        </>
+      )}
       <ul>
-        {shifts.map((s) => (
-          <li key={s.date} className="shift-picker-row">
-            <span>{s.date.split('-').reverse().join('/')} → {s.hour}</span>
-            <button type="button" disabled={saving} onClick={() => onChange(shifts.filter((x) => x.date !== s.date))}>Quitar</button>
+        {dates.map((date) => (
+          <li key={date}>
+            <strong>{label(date)}</strong>
+            <div className="shift-picker-row">
+              {(byDate.get(date) ?? []).map((time) => (
+                <button
+                  key={time}
+                  type="button"
+                  disabled={saving}
+                  aria-label={`Quitar la alarma de las ${time} del ${label(date)}`}
+                  onClick={() => void onChange(shifts.filter((s) => s.date !== date || s.hour !== time))}
+                >
+                  {time} ✕
+                </button>
+              ))}
+              <button type="button" disabled={saving || !hour} onClick={() => add([date], hour)}>
+                + {hour}
+              </button>
+            </div>
           </li>
         ))}
       </ul>

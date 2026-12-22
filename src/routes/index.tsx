@@ -46,6 +46,8 @@ import {
   nextAlarm,
   shiftsByDate,
   timeOn,
+  shiftAlarm,
+  shiftDate,
   type ShiftOverride,
   tones,
   type Alarm,
@@ -80,6 +82,12 @@ function Home() {
   const vacationSet = useMemo(() => new Set(vacations), [vacations])
   const [shifts, setShifts] = useState<ShiftOverride[]>([])
   const shiftMap = useMemo(() => shiftsByDate(shifts), [shifts])
+  const activeShifts = useMemo(
+    () => shifts.filter((s) => !vacationSet.has(s.date)),
+    [shifts, vacationSet],
+  )
+  const [shiftMode, setShiftMode] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -134,20 +142,24 @@ function Home() {
     syncNativeAlarms(
       alarms,
       (a, from) => nextAlarm(a, from, vacationSet, shiftMap),
-      shiftMap,
+      activeShifts.map((s) => {
+        const ts = shiftDate(s).getTime()
+        return { id: `${shiftAlarm(s).id}:${ts}`, ts, nombre: 'Cambio de turno', hora: s.hour, tono: 'Sirena' }
+      }),
     )
-  }, [alarms, vacationSet, shiftMap, loading, failed])
+  }, [alarms, vacationSet, shiftMap, activeShifts, loading, failed])
   useEffect(() => {
     if (native || !now || vacationSet.has(dateKey(now))) return
-    for (const a of alarms) {
-      const time = timeOn(a, now, shiftMap)
+    const extra = activeShifts.filter((s) => s.date === dateKey(now)).map(shiftAlarm)
+    for (const a of [...alarms, ...extra]) {
+      const time = extra.includes(a) ? a.days[0] : timeOn(a, now, shiftMap)
       const key = `${a.id}-${dateKey(now)}-${time}`
       if (a.enabled && time === hm(now) && !fired.current.has(key)) {
         fired.current.add(key)
         setRinging({ alarm: a, time, key })
       }
     }
-  }, [now, alarms, vacationSet, shiftMap, native])
+  }, [now, alarms, vacationSet, shiftMap, activeShifts, native])
   // Suena y vibra sin parar hasta que se desliza el control de desbloqueo.
   useEffect(() => {
     if (!ringing) return
@@ -196,6 +208,11 @@ function Home() {
   const today = now ?? new Date('2026-10-25T12:00:00')
   const upcoming = alarms
     .map((a) => ({ alarm: a, date: nextAlarm(a, today, vacationSet, shiftMap) }))
+    .concat(
+      activeShifts
+        .filter((s) => shiftDate(s) > today)
+        .map((s) => ({ alarm: shiftAlarm(s), date: shiftDate(s) })),
+    )
     .filter((x) => x.date)
     .sort((a, b) => a.date!.getTime() - b.date!.getTime())
   const next = upcoming[0]
@@ -284,10 +301,14 @@ function Home() {
   }
   const selectedVacation = selectedDay && vacationSet.has(dateKey(selectedDay))
   const selectedShifts = selectedDay
-    ? alarms
-        .filter((a) => a.enabled)
-        .map((a) => ({ a, time: timeOn(a, selectedDay, shiftMap) }))
-        .filter((x) => x.time)
+    ? [
+        ...alarms
+          .filter((a) => a.enabled)
+          .map((a) => ({ a, time: timeOn(a, selectedDay, shiftMap) })),
+        ...shifts
+          .filter((x) => x.date === dateKey(selectedDay))
+          .map((x) => ({ a: shiftAlarm(x), time: x.hour })),
+      ].filter((x) => x.time)
     : []
   return (
     <div className="app-shell">
@@ -480,13 +501,6 @@ function Home() {
                 </div>
                 <span className="banner-caption">Un nuevo día. A tu hora.</span>
               </section>
-              {view === 'Calendario' && !loading && !failed && (
-                <ShiftPicker
-                  shifts={shifts}
-                  saving={saving}
-                  onChange={(next) => void persist({ shifts: next })}
-                />
-              )}
               <div
                 className={`content-grid ${view === 'Calendario' ? 'calendar-view' : ''}`}
               >
@@ -690,7 +704,10 @@ function Home() {
                       className={`vacation-toggle ${vacationMode ? 'on' : ''}`}
                       aria-pressed={vacationMode}
                       disabled={loading || failed}
-                      onClick={() => setVacationMode((v) => !v)}
+                      onClick={() => {
+                        setShiftMode(false)
+                        setVacationMode((v) => !v)
+                      }}
                     >
                       <TreePalm size={14} />
                       {vacationMode ? 'Listo' : 'Vacaciones'}
@@ -731,20 +748,26 @@ function Home() {
                       const vacation = vacationSet.has(dateKey(d))
                       const work = alarms.some(
                         (a) => a.enabled && timeOn(a, d, shiftMap),
-                      )
+                      ) || shiftMap.has(dateKey(d))
+                      const chosen = shiftMode && picked.includes(dateKey(d))
                       return (
                         <button
                           aria-label={`${d.toLocaleDateString('es', {
                             day: 'numeric',
                             month: 'long',
                           })}${vacation ? ', vacaciones' : ''}`}
-                          aria-pressed={vacationMode ? vacation : undefined}
+                          aria-pressed={shiftMode ? chosen : vacationMode ? vacation : undefined}
                           key={dateKey(d)}
                           onClick={() => {
                             setSelectedDay(d)
-                            if (vacationMode) void toggleVacation(d)
+                            if (shiftMode) {
+                              const key = dateKey(d)
+                              setPicked((p) =>
+                                p.includes(key) ? p.filter((x) => x !== key) : [...p, key],
+                              )
+                            } else if (vacationMode) void toggleVacation(d)
                           }}
-                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''}`}
+                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''} ${chosen ? 'is-picked' : ''}`}
                         >
                           <span>{d.getDate()}</span>
                           <i
@@ -774,6 +797,18 @@ function Home() {
                       <i className="today-dot" /> Hoy
                     </span>
                   </div>
+                  <ShiftPicker
+                    active={shiftMode}
+                    picked={picked}
+                    shifts={shifts}
+                    saving={saving}
+                    onToggle={() => {
+                      setShiftMode(!shiftMode)
+                      setPicked([])
+                      setVacationMode(false)
+                    }}
+                    onChange={(next) => persist({ shifts: next })}
+                  />
                   <div className="calendar-summary">
                     {selectedDay ? (
                       <>

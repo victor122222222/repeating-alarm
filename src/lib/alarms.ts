@@ -59,22 +59,39 @@ export function dateForDay(a: Alarm, index: number, from: Date) {
   return new Date(from.getFullYear(), from.getMonth(), from.getDate() + delta)
 }
 export type ShiftOverride = { date: string; hour: string }
-export const shiftsByDate = (shifts: ShiftOverride[]): ReadonlyMap<string, string> =>
-  new Map(shifts.map((s) => [s.date, s.hour]))
-/** Hora de una alarma en una fecha: la del cambio de turno si lo hay. */
-export function timeOn(a: Alarm, date: Date, shifts?: ReadonlyMap<string, string>) {
-  return shifts?.get(dateKey(date)) ?? shiftTime(a, date)
+export function shiftsByDate(shifts: ShiftOverride[]) {
+  const map = new Map<string, string[]>()
+  for (const s of shifts) map.set(s.date, [...(map.get(s.date) ?? []), s.hour].sort())
+  return map as ReadonlyMap<string, string[]>
+}
+/** Hora del ciclo en una fecha; en un día con cambio de turno queda en pausa. */
+export function timeOn(a: Alarm, date: Date, shifts?: ReadonlyMap<string, string[]>) {
+  return shifts?.has(dateKey(date)) ? null : shiftTime(a, date)
+}
+/** Cada alarma de cambio de turno como un plan de un solo día. */
+export const shiftAlarm = (s: ShiftOverride): Alarm => ({
+  id: `turno-${s.date}-${s.hour}`,
+  name: 'Cambio de turno',
+  start: s.date,
+  enabled: true,
+  tone: 'Sirena',
+  days: [s.hour],
+})
+export function shiftDate(s: ShiftOverride) {
+  const [y, m, d] = s.date.split('-').map(Number)
+  const [h, min] = s.hour.split(':').map(Number)
+  return new Date(y, m - 1, d, h, min)
 }
 export function nextAlarm(
   a: Alarm,
   now: Date,
   vacations: ReadonlySet<string>,
-  shifts?: ReadonlyMap<string, string>,
+  shifts?: ReadonlyMap<string, string[]>,
 ): Date | null {
   if (!a.enabled || !a.days.some(Boolean)) return null
   const [year, month, day] = startParts(a)
   const first = new Date(year, month - 1, day)
-  const base = first > now && !shifts?.size ? first : now
+  const base = first > now ? first : now
   // Margen extra para saltar periodos largos de vacaciones.
   for (let i = 0; i <= a.days.length + 400; i++) {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i)

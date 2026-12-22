@@ -51,7 +51,7 @@ export function validateSchedule(input: unknown): Schedule {
   for (const s of shifts as Partial<ShiftOverride>[]) {
     if (!s || !isRealDate(s.date) || typeof s.hour !== 'string' || !HOUR.test(s.hour))
       throw fail()
-    byDate.set(s.date, s.hour)
+    byDate.set(`${s.date} ${s.hour}`, s.hour)
   }
 
   const cleanAlarms = alarms.map((raw): Alarm => {
@@ -92,7 +92,7 @@ export function validateSchedule(input: unknown): Schedule {
     vacations: [...new Set(cleanVacations)].sort(),
     shifts: [...byDate]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, hour]) => ({ date, hour })),
+      .map(([key, hour]) => ({ date: key.slice(0, 10), hour })),
   }
 }
 
