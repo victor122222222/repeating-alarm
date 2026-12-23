@@ -38,7 +38,6 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import {
-  cycle,
   cycleIndex,
   dateForDay,
   dateKey,
@@ -49,7 +48,6 @@ import {
   shiftAlarm,
   shiftDate,
   shiftTime,
-  withShiftDay,
   type ShiftOverride,
   tones,
   type Alarm,
@@ -88,8 +86,6 @@ function Home() {
     () => shifts.filter((s) => !vacationSet.has(s.date)),
     [shifts, vacationSet],
   )
-  const [shiftMode, setShiftMode] = useState(false)
-  const [picked, setPicked] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -98,7 +94,6 @@ function Home() {
   const [filter, setFilter] = useState('Todas')
   const [monthOffset, setMonthOffset] = useState(0)
   const [edit, setEdit] = useState<Alarm | null>(null)
-  const [quickTime, setQuickTime] = useState('07:00')
   const [planId, setPlanId] = useState<string | null>(null)
   const [dayEdit, setDayEdit] = useState<DayEdit | null>(null)
   const [vacationMode, setVacationMode] = useState(false)
@@ -254,18 +249,16 @@ function Home() {
   const plan = alarms.find((a) => a.id === planId) ?? alarms[0]
   const dayPlan = alarms.find((a) => a.id === dayEdit?.planId)
   function newAlarm() {
-    setQuickTime('07:00')
     setEdit({
       id: crypto.randomUUID(),
       name: '',
       start: dateKey(today),
       enabled: true,
       tone: 'Sirena',
-      days: cycle(4, 2, '07:00'),
+      days: ['07:00'],
     })
   }
   function editAlarm(a: Alarm) {
-    setQuickTime(a.days.find(Boolean) ?? '07:00')
     setEdit({ ...a, days: [...a.days] })
   }
   const togglePlan = (a: Alarm, enabled: boolean) =>
@@ -706,7 +699,6 @@ function Home() {
                       aria-pressed={vacationMode}
                       disabled={loading || failed}
                       onClick={() => {
-                        setShiftMode(false)
                         setVacationMode((v) => !v)
                       }}
                     >
@@ -751,25 +743,23 @@ function Home() {
                       const work = alarms.some(
                         (a) => a.enabled && timeOn(a, d, shiftMap),
                       )
-                      const chosen = shiftMode && picked.includes(dateKey(d))
                       return (
                         <button
                           aria-label={`${d.toLocaleDateString('es', {
                             day: 'numeric',
                             month: 'long',
                           })}${vacation ? ', vacaciones' : ''}${shift ? ', cambio de turno' : ''}`}
-                          aria-pressed={shiftMode ? chosen : vacationMode ? vacation : undefined}
+                          aria-pressed={vacationMode ? vacation : selectedDay !== null && dateKey(d) === dateKey(selectedDay)}
                           key={dateKey(d)}
                           onClick={() => {
-                            setSelectedDay(d)
-                            if (shiftMode) {
-                              const key = dateKey(d)
-                              setPicked((p) =>
-                                p.includes(key) ? p.filter((x) => x !== key) : [...p, key],
-                              )
-                            } else if (vacationMode) void toggleVacation(d)
+                            if (vacationMode) {
+                              setSelectedDay(d)
+                              void toggleVacation(d)
+                            } else
+                              // Tocar otra vez el día elegido oculta su desglose.
+                              setSelectedDay((s) => (s && dateKey(s) === dateKey(d) ? null : d))
                           }}
-                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''} ${shift ? 'is-shift' : ''} ${chosen ? 'is-picked' : ''}`}
+                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''} ${shift ? 'is-shift' : ''}`}
                         >
                           <span>{d.getDate()}</span>
                           <i
@@ -804,18 +794,6 @@ function Home() {
                       <i className="today-dot" /> Hoy
                     </span>
                   </div>
-                  <ShiftPicker
-                    active={shiftMode}
-                    picked={picked}
-                    shifts={shifts}
-                    saving={saving}
-                    onToggle={() => {
-                      setShiftMode(!shiftMode)
-                      setPicked([])
-                      setVacationMode(false)
-                    }}
-                    onChange={(next) => persist({ shifts: next })}
-                  />
                   <div className="calendar-summary">
                     {selectedDay ? (
                       <>
@@ -830,13 +808,6 @@ function Home() {
                           <p>
                             De vacaciones: no sonará ninguna alarma este día.
                           </p>
-                        ) : selectedChange ? (
-                          <div className="shift-summary">
-                            <strong>Cambio de turno</strong>
-                            {selectedChange.map((time) => (
-                              <p key={time}>{time}</p>
-                            ))}
-                          </div>
                         ) : (
                           selectedShifts.map(({ a, time }) => (
                             <p key={a.id}>
@@ -848,21 +819,14 @@ function Home() {
                         {!selectedVacation && !selectedChange && !selectedShifts.length && (
                           <p>Un día sin alarmas. Disfruta del descanso.</p>
                         )}
-                        {selectedChange && (
-                          <button
-                            className="text-button shift-revert"
-                            disabled={saving}
-                            onClick={() =>
-                              void persist({
-                                shifts: withShiftDay(shifts, {
-                                  date: dateKey(selectedDay),
-                                  hours: [],
-                                }),
-                              })
-                            }
-                          >
-                            Quitar cambio de turno
-                          </button>
+                        {!selectedVacation && (
+                          <ShiftPicker
+                            key={dateKey(selectedDay)}
+                            date={dateKey(selectedDay)}
+                            shifts={shifts}
+                            saving={saving}
+                            onChange={(next) => persist({ shifts: next })}
+                          />
                         )}
                         <button
                           className="text-button"
@@ -959,14 +923,6 @@ function Home() {
               </label>
               <div className="form-row">
                 <label>
-                  Hora para el ciclo rápido
-                  <input
-                    type="time"
-                    value={quickTime}
-                    onChange={(e) => setQuickTime(e.target.value || '07:00')}
-                  />
-                </label>
-                <label>
                   Sonido
                   <select
                     value={edit.tone}
@@ -977,27 +933,6 @@ function Home() {
                     ))}
                   </select>
                 </label>
-              </div>
-              <div className="field-label">
-                Ciclo rápido
-                <div className="presets">
-                  {[
-                    [4, 2],
-                    [5, 2],
-                    [2, 2],
-                    [3, 3],
-                  ].map(([work, rest]) => (
-                    <button
-                      type="button"
-                      key={work + ':' + rest}
-                      onClick={() =>
-                        setEdit({ ...edit, days: cycle(work, rest, quickTime) })
-                      }
-                    >
-                      {work} / {rest}
-                    </button>
-                  ))}
-                </div>
               </div>
               <div className="form-row">
                 <label>
@@ -1015,7 +950,7 @@ function Home() {
                 </label>
               </div>
               <p className="form-hint">
-                <Repeat2 size={15} /> {edit.days.length} días ·{' '}
+                <Repeat2 size={15} /> {edit.days.length} {edit.days.length === 1 ? 'día' : 'días'} ·{' '}
                 {edit.days.map((t) => t ?? 'Descanso').join(', ')}
               </p>
               <div className="dialog-actions">
@@ -1165,11 +1100,10 @@ function Home() {
             </DialogDescription>
           </DialogHeader>
           <div className="help-copy">
-            <h3>1. Elige tu ciclo</h3>
+            <h3>1. Monta tu ciclo</h3>
             <p>
-              Por ejemplo, 4 días de trabajo y 2 de descanso. La alarma suena
-              durante los 4 primeros y descansa durante los 2 siguientes,
-              repitiéndose sin depender de los días de la semana.
+              En Planificación, añade cada día como turno o descanso. La
+              secuencia se repite sin depender de los días de la semana.
             </p>
             <h3>2. Marca el inicio</h3>
             <p>

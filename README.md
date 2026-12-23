@@ -19,7 +19,7 @@ Abre http://localhost:8889 para utilizar la aplicación con emulación de los se
 
 ## Cómo usarla
 
-Crea una alarma, indica su hora y establece el número de días de trabajo y de descanso. La fecha de inicio corresponde al primer día de trabajo. El ciclo se repite sin depender de la semana. Por ejemplo, 4/2 alterna cuatro días con alarma y dos sin ella. Las alarmas iniciales son ejemplos que puedes modificar o eliminar.
+Crea una alarma y añade en Planificación cada día de su ciclo como turno (con su hora) o descanso. La fecha de inicio corresponde al Día 1 y la secuencia se repite sin depender de la semana. Para cambiar el turno de una fecha, tócala en el calendario. Las alarmas iniciales son ejemplos que puedes modificar o eliminar.
 
 Activa el sonido mediante el botón de la página o desde Ajustes. Debes mantener la pestaña abierta y el dispositivo despierto: los navegadores pueden suspender la ejecución en segundo plano y esta web no sustituye una alarma nativa con el teléfono bloqueado. Las horas utilizan la zona horaria local del dispositivo.
 
