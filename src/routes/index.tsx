@@ -97,6 +97,7 @@ function Home() {
   const [planId, setPlanId] = useState<string | null>(null)
   const [dayEdit, setDayEdit] = useState<DayEdit | null>(null)
   const [vacationMode, setVacationMode] = useState(false)
+  const [shiftMode, setShiftMode] = useState(false)
   const [help, setHelp] = useState(false)
   const [ringing, setRinging] = useState<{
     alarm: Alarm
@@ -694,22 +695,43 @@ function Home() {
                 <aside className="calendar-panel">
                   <div className="calendar-title">
                     <h2>Tu calendario</h2>
+                    <div className="calendar-modes">
+                    <button
+                      className={`vacation-toggle shift-toggle ${shiftMode ? 'on' : ''}`}
+                      aria-pressed={shiftMode}
+                      disabled={loading || failed}
+                      onClick={() => {
+                        setVacationMode(false)
+                        setSelectedDay(null)
+                        setShiftMode((v) => !v)
+                      }}
+                    >
+                      <Repeat2 size={14} />
+                      {shiftMode ? 'Listo' : 'Cambio de turno'}
+                    </button>
                     <button
                       className={`vacation-toggle ${vacationMode ? 'on' : ''}`}
                       aria-pressed={vacationMode}
                       disabled={loading || failed}
                       onClick={() => {
+                        setShiftMode(false)
                         setVacationMode((v) => !v)
                       }}
                     >
                       <TreePalm size={14} />
                       {vacationMode ? 'Listo' : 'Vacaciones'}
                     </button>
+                    </div>
                   </div>
                   {vacationMode && (
                     <p className="vacation-hint">
                       Pulsa los días de vacaciones. Ese día no sonará ninguna
                       alarma y el ciclo sigue contando igual.
+                    </p>
+                  )}
+                  {shiftMode && (
+                    <p className="vacation-hint shift-hint">
+                      Pulsa un día para editar su cambio de turno.
                     </p>
                   )}
                   <div className="month-nav">
@@ -808,6 +830,13 @@ function Home() {
                           <p>
                             De vacaciones: no sonará ninguna alarma este día.
                           </p>
+                        ) : selectedChange && !shiftMode ? (
+                          <div className="shift-summary">
+                            <strong>Cambio de turno</strong>
+                            {selectedChange.map((time) => (
+                              <p key={time}>{time}</p>
+                            ))}
+                          </div>
                         ) : (
                           selectedShifts.map(({ a, time }) => (
                             <p key={a.id}>
@@ -819,7 +848,7 @@ function Home() {
                         {!selectedVacation && !selectedChange && !selectedShifts.length && (
                           <p>Un día sin alarmas. Disfruta del descanso.</p>
                         )}
-                        {!selectedVacation && (
+                        {shiftMode && !selectedVacation && (
                           <ShiftPicker
                             key={dateKey(selectedDay)}
                             date={dateKey(selectedDay)}

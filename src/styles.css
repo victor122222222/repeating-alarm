@@ -1564,6 +1564,12 @@ footer button {
 .plan-day-value{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600}
 .vacation-toggle{display:flex;align-items:center;gap:5px;font-size:10px;padding:5px 10px;border:1px solid #e0e6d9;border-radius:20px;color:#8d9b7e}
 .vacation-toggle.on{background:#fbecd6;border-color:#e0b27a;color:#a5672a}
+.calendar-modes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.vacation-toggle.shift-toggle.on{background:#f1eafc;border-color:#8b6cc4;color:#5b3f91}
+.vacation-hint.shift-hint{color:#5b3f91}
+.calendar-summary > .shift-summary{flex:0 0 100%;color:#5b3f91;background:#f1eafc;border-radius:9px;padding:10px 12px}
+.shift-summary strong{font-size:11px}
+.calendar-summary .shift-summary p{color:#5b3f91;font-size:16px;font-weight:600;margin:4px 0 0}
 .vacation-hint{font-size:10px;color:#a5672a;margin:-12px 0 12px}
 .calendar-day.is-vacation{background:#fbecd6}
 .vacation-dot{background:#e0a35a}
