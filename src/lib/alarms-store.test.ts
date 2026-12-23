@@ -49,7 +49,7 @@ const alarm = {
 
 describe('en un navegador (servidor)', () => {
   it('carga de /api/alarms', async () => {
-    const data = { alarms: examples('2026-11-02'), vacations: ['2026-12-24'], shifts: [] }
+    const data = { alarms: examples('2026-11-02'), vacations: ['2026-12-24'], shifts: [], weekly: [] }
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => data,
@@ -62,11 +62,11 @@ describe('en un navegador (servidor)', () => {
   it('falla si el servidor responde con error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
     expect(await fails(loadSchedule())).toBe(true)
-    expect(await fails(saveSchedule({ alarms: [], vacations: [], shifts: [] }))).toBe(true)
+    expect(await fails(saveSchedule({ alarms: [], vacations: [], shifts: [], weekly: [] }))).toBe(true)
   })
 
   it('guarda con PUT y devuelve lo que responde el servidor', async () => {
-    const body = { alarms: [], vacations: ['2026-12-24'], shifts: [] }
+    const body = { alarms: [], vacations: ['2026-12-24'], shifts: [], weekly: [] }
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => body,
@@ -93,7 +93,7 @@ describe('dentro de la app (en el móvil)', () => {
   })
 
   it('devuelve lo ya guardado y no lo sobrescribe con ejemplos', async () => {
-    const saved = { alarms: [{ ...alarm, name: 'Turno' }], vacations: ['2026-12-24'], shifts: [] }
+    const saved = { alarms: [{ ...alarm, name: 'Turno' }], vacations: ['2026-12-24'], shifts: [], weekly: [] }
     const { writes } = installLocalBridge(saved)
     expect(await loadSchedule()).toEqual(saved)
     expect(writes).toHaveLength(0)
@@ -124,7 +124,7 @@ describe('dentro de la app (en el móvil)', () => {
   })
 
   it('guarda los datos limpios: nombre sin espacios y vacaciones ordenadas y sin repetir', async () => {
-    const { store } = installLocalBridge({ alarms: [], vacations: [], shifts: [] })
+    const { store } = installLocalBridge({ alarms: [], vacations: [], shifts: [], weekly: [] })
     const saved = await saveSchedule({
       alarms: [alarm],
       vacations: ['2026-12-25', '2026-12-24', '2026-12-25'],
@@ -135,21 +135,21 @@ describe('dentro de la app (en el móvil)', () => {
   })
 
   it('no guarda datos no válidos', async () => {
-    const { writes } = installLocalBridge({ alarms: [], vacations: [], shifts: [] })
-    expect(await fails(saveSchedule({ alarms: [{ ...alarm, tone: 'Rock' }], vacations: [], shifts: [] }))).toBe(true)
-    expect(await fails(saveSchedule({ alarms: [{ ...alarm, days: [] }], vacations: [], shifts: [] }))).toBe(true)
+    const { writes } = installLocalBridge({ alarms: [], vacations: [], shifts: [], weekly: [] })
+    expect(await fails(saveSchedule({ alarms: [{ ...alarm, tone: 'Rock' }], vacations: [], shifts: [], weekly: [] }))).toBe(true)
+    expect(await fails(saveSchedule({ alarms: [{ ...alarm, days: [] }], vacations: [], shifts: [], weekly: [] }))).toBe(true)
     expect(writes).toHaveLength(0)
   })
 
   it('falla si la app no puede guardar', async () => {
-    const { bridge } = installLocalBridge({ alarms: [], vacations: [], shifts: [] })
+    const { bridge } = installLocalBridge({ alarms: [], vacations: [], shifts: [], weekly: [] })
     bridge.guardarDatos.mockReturnValue('{"ok":false}')
-    expect(await fails(saveSchedule({ alarms: [alarm], vacations: [], shifts: [] }))).toBe(true)
+    expect(await fails(saveSchedule({ alarms: [alarm], vacations: [], shifts: [], weekly: [] }))).toBe(true)
   })
 })
 
 describe('validateSchedule (mismas reglas que el servidor)', () => {
-  const ok = { alarms: [alarm], vacations: [], shifts: [] }
+  const ok = { alarms: [alarm], vacations: [], shifts: [], weekly: [] }
 
   it('acepta datos correctos', () => {
     expect(validateSchedule(ok).alarms).toHaveLength(1)
@@ -157,7 +157,7 @@ describe('validateSchedule (mismas reglas que el servidor)', () => {
 
   it('rechaza fechas, horas, tonos y tamaños fuera de regla', () => {
     const bad = (patch: object) =>
-      expect(() => validateSchedule({ alarms: [{ ...alarm, ...patch }], vacations: [], shifts: [] })).toThrow()
+      expect(() => validateSchedule({ alarms: [{ ...alarm, ...patch }], vacations: [], shifts: [], weekly: [] })).toThrow()
     bad({ start: '2026-02-30' })
     bad({ start: '02/11/2026' })
     bad({ days: ['25:00'] })
@@ -167,8 +167,8 @@ describe('validateSchedule (mismas reglas que el servidor)', () => {
     bad({ name: 'x'.repeat(61) })
     bad({ id: '' })
     bad({ enabled: 'sí' })
-    expect(() => validateSchedule({ alarms: [], vacations: ['2026-13-01'], shifts: [] })).toThrow()
-    expect(() => validateSchedule({ alarms: Array(101).fill(alarm), vacations: [], shifts: [] })).toThrow()
+    expect(() => validateSchedule({ alarms: [], vacations: ['2026-13-01'], shifts: [], weekly: [] })).toThrow()
+    expect(() => validateSchedule({ alarms: Array(101).fill(alarm), vacations: [], shifts: [], weekly: [] })).toThrow()
     expect(() => validateSchedule({ alarms: [], vacations: Array(1001).fill('2026-12-24') })).toThrow()
     expect(() => validateSchedule(null)).toThrow()
   })

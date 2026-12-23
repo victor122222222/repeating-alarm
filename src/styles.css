@@ -1573,3 +1573,10 @@ footer button {
 .shift-picker input, .shift-picker button { border: 1px solid currentColor; border-radius: 8px; padding: 0.4rem 0.7rem; }
 .shift-picker button:disabled { opacity: 0.4; }
 .calendar-day.is-picked { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 10px; }
+
+.extra-grid { display: grid; gap: 1rem; margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.extra-panel { display: grid; gap: 0.6rem; align-content: start; }
+.extra-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.extra-panel input, .extra-panel button { border: 1px solid currentColor; border-radius: 8px; padding: 0.4rem 0.7rem; max-width: 100%; }
+.extra-panel button[aria-pressed='true'] { background: #222; color: #fff; }
+.extra-panel button:disabled { opacity: 0.4; }

@@ -61,6 +61,9 @@ import {
   testNativeAlarm,
 } from '@/lib/native-alarms'
 import { ShiftPicker } from '@/components/shift-picker'
+import { WeeklyAlarms } from '@/components/weekly-alarms'
+import { QuickCycle } from '@/components/quick-cycle'
+import { weeklyDates, type WeeklyAlarm } from '@/lib/weekly'
 import { PlanView } from '@/components/plan-view'
 import { SlideToUnlock } from '@/components/slide-to-unlock'
 
@@ -86,6 +89,7 @@ function Home() {
     () => shifts.filter((s) => !vacationSet.has(s.date)),
     [shifts, vacationSet],
   )
+  const [weekly, setWeekly] = useState<WeeklyAlarm[]>([])
   const [shiftMode, setShiftMode] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
@@ -120,6 +124,7 @@ function Home() {
       setAlarms(data.alarms)
       setVacations(data.vacations)
       setShifts(data.shifts ?? [])
+      setWeekly(data.weekly ?? [])
     } catch {
       setFailed(true)
     } finally {
@@ -145,12 +150,29 @@ function Home() {
       activeShifts.map((s) => {
         const ts = shiftDate(s).getTime()
         return { id: `${shiftAlarm(s).id}:${ts}`, ts, nombre: 'Cambio de turno', hora: s.hour, tono: 'Sirena' }
-      }),
+      }).concat(
+        weekly.flatMap((w) =>
+          weeklyDates(w, new Date(), vacationSet).map((d) => ({
+            id: `semana-${w.id}:${d.getTime()}`, ts: d.getTime(), nombre: w.name, hora: w.time, tono: 'Sirena',
+          })),
+        ),
+      ),
     )
-  }, [alarms, vacationSet, shiftMap, activeShifts, loading, failed])
+  }, [alarms, vacationSet, shiftMap, activeShifts, weekly, loading, failed])
   useEffect(() => {
     if (native || !now || vacationSet.has(dateKey(now))) return
     const extra = activeShifts.filter((s) => s.date === dateKey(now)).map(shiftAlarm)
+    for (const w of weekly) {
+      const key = `semana-${w.id}-${dateKey(now)}-${w.time}`
+      // Se comprueba desde un minuto antes para incluir el minuto actual.
+      const due = weeklyDates(w, new Date(now.getTime() - 60000), vacationSet, 1).some(
+        (d) => dateKey(d) === dateKey(now) && hm(d) === hm(now),
+      )
+      if (due && !fired.current.has(key)) {
+        fired.current.add(key)
+        setRinging({ alarm: { id: w.id, name: w.name, start: dateKey(now), enabled: true, tone: 'Sirena', days: [w.time] }, time: w.time, key })
+      }
+    }
     for (const a of [...alarms, ...extra]) {
       const time = extra.includes(a) ? a.days[0] : timeOn(a, now, shiftMap)
       const key = `${a.id}-${dateKey(now)}-${time}`
@@ -159,7 +181,7 @@ function Home() {
         setRinging({ alarm: a, time, key })
       }
     }
-  }, [now, alarms, vacationSet, shiftMap, activeShifts, native])
+  }, [now, alarms, vacationSet, shiftMap, activeShifts, weekly, native])
   // Suena y vibra sin parar hasta que se desliza el control de desbloqueo.
   useEffect(() => {
     if (!ringing) return
@@ -174,18 +196,20 @@ function Home() {
       navigator.vibrate?.(0)
     }
   }, [ringing, sound])
-  async function persist(next: { alarms?: Alarm[]; vacations?: string[]; shifts?: ShiftOverride[] }) {
+  async function persist(next: { alarms?: Alarm[]; vacations?: string[]; shifts?: ShiftOverride[]; weekly?: WeeklyAlarm[] }) {
     setSaving(true)
     try {
       const body = {
         alarms: next.alarms ?? alarms,
         vacations: next.vacations ?? vacations,
         shifts: next.shifts ?? shifts,
+        weekly: next.weekly ?? weekly,
       }
       const saved = await saveSchedule(body)
       setAlarms(saved.alarms)
       setVacations(saved.vacations)
       setShifts(saved.shifts ?? [])
+      setWeekly(saved.weekly ?? [])
       return true
     } catch {
       toast.error('No se han guardado los cambios. Vuelve a intentarlo.')
@@ -212,6 +236,14 @@ function Home() {
       activeShifts
         .filter((s) => shiftDate(s) > today)
         .map((s) => ({ alarm: shiftAlarm(s), date: shiftDate(s) })),
+    )
+    .concat(
+      weekly.flatMap((w) =>
+        weeklyDates(w, today, vacationSet).slice(0, 1).map((date) => ({
+          alarm: { id: w.id, name: w.name, start: dateKey(date), enabled: true, tone: 'Sirena', days: [w.time] },
+          date,
+        })),
+      ),
     )
     .filter((x) => x.date)
     .sort((a, b) => a.date!.getTime() - b.date!.getTime())
@@ -501,6 +533,12 @@ function Home() {
                 </div>
                 <span className="banner-caption">Un nuevo día. A tu hora.</span>
               </section>
+              {view === 'Alarmas' && !loading && !failed && (
+                <div className="extra-grid">
+                  <WeeklyAlarms items={weekly} saving={saving} onChange={(next) => persist({ weekly: next })} />
+                  <QuickCycle saving={saving} onCreate={(a) => persist({ alarms: [...alarms, a] })} />
+                </div>
+              )}
               <div
                 className={`content-grid ${view === 'Calendario' ? 'calendar-view' : ''}`}
               >
