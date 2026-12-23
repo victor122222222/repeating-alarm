@@ -10,6 +10,7 @@ import {
   AlarmClock,
   AudioLines,
   CalendarDays,
+  Repeat,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -89,6 +90,8 @@ function Home() {
     () => shifts.filter((s) => !vacationSet.has(s.date)),
     [shifts, vacationSet],
   )
+  const [marks, setMarks] = useState<string[]>([])
+  const [markMode, setMarkMode] = useState(false)
   const [weekly, setWeekly] = useState<WeeklyAlarm[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -123,6 +126,7 @@ function Home() {
       setVacations(data.vacations)
       setShifts(data.shifts ?? [])
       setWeekly(data.weekly ?? [])
+      setMarks(data.marks ?? [])
     } catch {
       setFailed(true)
     } finally {
@@ -194,7 +198,7 @@ function Home() {
       navigator.vibrate?.(0)
     }
   }, [ringing, sound])
-  async function persist(next: { alarms?: Alarm[]; vacations?: string[]; shifts?: ShiftOverride[]; weekly?: WeeklyAlarm[] }) {
+  async function persist(next: { alarms?: Alarm[]; vacations?: string[]; shifts?: ShiftOverride[]; weekly?: WeeklyAlarm[]; marks?: string[] }) {
     setSaving(true)
     try {
       const body = {
@@ -202,12 +206,14 @@ function Home() {
         vacations: next.vacations ?? vacations,
         shifts: next.shifts ?? shifts,
         weekly: next.weekly ?? weekly,
+        marks: next.marks ?? marks,
       }
       const saved = await saveSchedule(body)
       setAlarms(saved.alarms)
       setVacations(saved.vacations)
       setShifts(saved.shifts ?? [])
       setWeekly(saved.weekly ?? [])
+      setMarks(saved.marks ?? [])
       return true
     } catch {
       toast.error('No se han guardado los cambios. Vuelve a intentarlo.')
@@ -740,12 +746,32 @@ function Home() {
                       className={`vacation-toggle ${vacationMode ? 'on' : ''}`}
                       aria-pressed={vacationMode}
                       disabled={loading || failed}
-                      onClick={() => setVacationMode((v) => !v)}
+                      onClick={() => {
+                        setMarkMode(false)
+                        setVacationMode((v) => !v)
+                      }}
                     >
                       <TreePalm size={14} />
                       {vacationMode ? 'Listo' : 'Vacaciones'}
                     </button>
+                    <button
+                      className={`vacation-toggle shift-toggle ${markMode ? 'on' : ''}`}
+                      aria-pressed={markMode}
+                      disabled={loading || failed}
+                      onClick={() => {
+                        setVacationMode(false)
+                        setMarkMode((v) => !v)
+                      }}
+                    >
+                      <Repeat size={14} />
+                      {markMode ? 'Listo' : 'Turnos'}
+                    </button>
                   </div>
+                  {markMode && (
+                    <p className="vacation-hint">
+                      Toca los días con cambio de turno para pintarlos de lila. Toca otra vez para quitar la marca.
+                    </p>
+                  )}
                   {vacationMode && (
                     <p className="vacation-hint">
                       Pulsa los días de vacaciones. Ese día no sonará ninguna
@@ -779,6 +805,7 @@ function Home() {
                     ))}
                     {calendar.map((d) => {
                       const vacation = vacationSet.has(dateKey(d))
+                      const marked = marks.includes(dateKey(d)) || shiftMap.has(dateKey(d))
                       const work = alarms.some(
                         (a) => a.enabled && timeOn(a, d, shiftMap),
                       ) || shiftMap.has(dateKey(d))
@@ -787,14 +814,23 @@ function Home() {
                           aria-label={`${d.toLocaleDateString('es', {
                             day: 'numeric',
                             month: 'long',
-                          })}${vacation ? ', vacaciones' : ''}`}
+                          })}${vacation ? ', vacaciones' : marked ? ', cambio de turno' : ''}`}
                           aria-pressed={vacationMode ? vacation : undefined}
                           key={dateKey(d)}
                           onClick={() => {
                             setSelectedDay(d)
                             if (vacationMode) void toggleVacation(d)
+                            else if (markMode && !saving) {
+                              const key = dateKey(d)
+                              if (shiftMap.has(key))
+                                toast.info('Este día tiene alarmas de turno: quítalas para borrar el lila')
+                              else
+                                void persist({
+                                  marks: marks.includes(key) ? marks.filter((x) => x !== key) : [...marks, key],
+                                })
+                            }
                           }}
-                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''}`}
+                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : marked ? 'is-shift' : ''}`}
                         >
                           <span>{d.getDate()}</span>
                           <i
@@ -816,6 +852,9 @@ function Home() {
                     </span>
                     <span>
                       <i className="rest-dot" /> Descanso
+                    </span>
+                    <span>
+                      <i className="shift-dot" /> Cambio de turno
                     </span>
                     <span>
                       <i className="vacation-dot" /> Vacaciones

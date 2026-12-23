@@ -18,7 +18,7 @@ import {
  * Dónde viven las alarmas. En un navegador, en el servidor (`/api/alarms`, ligado a una
  * cookie). Dentro de la app Android, en el propio móvil, sin depender de ningún servidor.
  */
-export type Schedule = { alarms: Alarm[]; vacations: string[]; shifts: ShiftOverride[]; weekly: WeeklyAlarm[] }
+export type Schedule = { alarms: Alarm[]; vacations: string[]; shifts: ShiftOverride[]; weekly: WeeklyAlarm[]; marks: string[] }
 
 const HOUR = /^([01]\d|2[0-3]):[0-5]\d$/
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -43,7 +43,7 @@ function isRealDate(value: unknown): value is string {
 export function validateSchedule(input: unknown): Schedule {
   const fail = () => new Error('Datos de alarmas no válidos')
   if (typeof input !== 'object' || input === null) throw fail()
-  const { alarms, vacations, shifts = [], weekly = [] } = input as Record<string, unknown>
+  const { alarms, vacations, shifts = [], weekly = [], marks = [] } = input as Record<string, unknown>
   if (!Array.isArray(alarms) || alarms.length > MAX_ALARMS) throw fail()
   if (!Array.isArray(vacations) || vacations.length > MAX_VACATIONS) throw fail()
 
@@ -56,6 +56,8 @@ export function validateSchedule(input: unknown): Schedule {
   }
 
   if (!Array.isArray(weekly) || weekly.length > 100 || !weekly.every(isWeeklyAlarm)) throw fail()
+
+  if (!Array.isArray(marks) || marks.length > MAX_VACATIONS || !marks.every(isRealDate)) throw fail()
 
   const cleanAlarms = alarms.map((raw): Alarm => {
     if (typeof raw !== 'object' || raw === null) throw fail()
@@ -97,6 +99,7 @@ export function validateSchedule(input: unknown): Schedule {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, hour]) => ({ date: key.slice(0, 10), hour })),
     weekly: weekly as WeeklyAlarm[],
+    marks: [...new Set(marks as string[])].sort(),
   }
 }
 
@@ -111,18 +114,20 @@ export async function loadSchedule(): Promise<Schedule> {
         vacations: [],
         shifts: [],
         weekly: [],
+        marks: [],
       }
       writeLocalData(initial)
       return initial
     }
     if (typeof stored !== 'object') throw new Error('Datos guardados dañados')
-    const { alarms, vacations, shifts, weekly } = stored as Partial<Schedule>
+    const { alarms, vacations, shifts, weekly, marks } = stored as Partial<Schedule>
     if (!Array.isArray(alarms)) throw new Error('Datos guardados dañados')
     return {
       alarms: alarms.map(normalize),
       vacations: Array.isArray(vacations) ? vacations : [],
       shifts: Array.isArray(shifts) ? shifts : [],
       weekly: Array.isArray(weekly) ? weekly.filter(isWeeklyAlarm) : [],
+      marks: Array.isArray(marks) ? marks : [],
     }
   }
   const res = await fetch('/api/alarms')

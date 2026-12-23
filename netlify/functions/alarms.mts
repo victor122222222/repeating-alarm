@@ -24,6 +24,7 @@ export default async (req: Request, context: Context) => {
   const body = z.object({
     alarms: z.array(alarm).max(100),
     vacations: z.array(z.iso.date()).max(1000),
+    marks: z.array(z.iso.date()).max(1000).default([]),
     weekly: z
       .array(z.object({ id: z.string().min(1).max(100), name: z.string().max(60), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7), enabled: z.boolean() }))
       .max(100)
@@ -67,6 +68,7 @@ export default async (req: Request, context: Context) => {
         vacations: [...new Set(parsed.data.vacations)].sort(),
         shifts: parsed.data.shifts,
         weekly: parsed.data.weekly,
+        marks: parsed.data.marks,
       }
       await db
         .insert(schedules)
@@ -82,7 +84,7 @@ export default async (req: Request, context: Context) => {
       .where(eq(schedules.owner, owner))
     if (row)
       return Response.json(
-        { alarms: row.alarms.map(normalize), vacations: row.vacations, shifts: row.shifts, weekly: row.weekly },
+        { alarms: row.alarms.map(normalize), vacations: row.vacations, shifts: row.shifts, weekly: row.weekly, marks: row.marks },
         {
           headers: { 'Cache-Control': 'no-store' },
         },
@@ -93,7 +95,7 @@ export default async (req: Request, context: Context) => {
       .values({ owner, alarms: initial })
       .onConflictDoNothing()
     return Response.json(
-      { alarms: initial, vacations: [], shifts: [], weekly: [] },
+      { alarms: initial, vacations: [], shifts: [], weekly: [], marks: [] },
       { headers: { 'Cache-Control': 'no-store' } },
     )
   } catch {

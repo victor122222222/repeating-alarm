@@ -1,0 +1,1 @@
+ALTER TABLE "schedules" ADD COLUMN "marks" jsonb DEFAULT '[]' NOT NULL;

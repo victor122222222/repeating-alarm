@@ -5,5 +5,6 @@ export const schedules = pgTable('schedules', {
   alarms: jsonb('alarms').$type<Alarm[]>().notNull(),
   vacations: jsonb('vacations').$type<string[]>().notNull().default([]),
   shifts: jsonb('shifts').$type<{ date: string; hour: string }[]>().notNull().default([]),
+  marks: jsonb('marks').$type<string[]>().notNull().default([]),
   weekly: jsonb('weekly').$type<{ id: string; name: string; time: string; weekdays: number[]; enabled: boolean }[]>().notNull().default([]),
 })

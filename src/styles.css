@@ -1579,3 +1579,6 @@ footer button {
 .extra-panel input, .extra-panel button { border: 1px solid currentColor; border-radius: 8px; padding: 0.4rem 0.7rem; max-width: 100%; }
 .extra-panel button[aria-pressed='true'] { background: #222; color: #fff; }
 .extra-panel button:disabled { opacity: 0.4; }
+.calendar-day.is-shift{background:#e4d4f7}
+.shift-dot{background:#9b72cf;display:inline-block;width:6px;height:6px;border-radius:50%}
+@media (prefers-color-scheme:dark){.calendar-day.is-shift{color:#222}}
