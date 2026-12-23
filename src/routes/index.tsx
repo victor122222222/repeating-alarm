@@ -90,8 +90,6 @@ function Home() {
     [shifts, vacationSet],
   )
   const [weekly, setWeekly] = useState<WeeklyAlarm[]>([])
-  const [shiftMode, setShiftMode] = useState(false)
-  const [picked, setPicked] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -742,10 +740,7 @@ function Home() {
                       className={`vacation-toggle ${vacationMode ? 'on' : ''}`}
                       aria-pressed={vacationMode}
                       disabled={loading || failed}
-                      onClick={() => {
-                        setShiftMode(false)
-                        setVacationMode((v) => !v)
-                      }}
+                      onClick={() => setVacationMode((v) => !v)}
                     >
                       <TreePalm size={14} />
                       {vacationMode ? 'Listo' : 'Vacaciones'}
@@ -787,25 +782,19 @@ function Home() {
                       const work = alarms.some(
                         (a) => a.enabled && timeOn(a, d, shiftMap),
                       ) || shiftMap.has(dateKey(d))
-                      const chosen = shiftMode && picked.includes(dateKey(d))
                       return (
                         <button
                           aria-label={`${d.toLocaleDateString('es', {
                             day: 'numeric',
                             month: 'long',
                           })}${vacation ? ', vacaciones' : ''}`}
-                          aria-pressed={shiftMode ? chosen : vacationMode ? vacation : undefined}
+                          aria-pressed={vacationMode ? vacation : undefined}
                           key={dateKey(d)}
                           onClick={() => {
                             setSelectedDay(d)
-                            if (shiftMode) {
-                              const key = dateKey(d)
-                              setPicked((p) =>
-                                p.includes(key) ? p.filter((x) => x !== key) : [...p, key],
-                              )
-                            } else if (vacationMode) void toggleVacation(d)
+                            if (vacationMode) void toggleVacation(d)
                           }}
-                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''} ${chosen ? 'is-picked' : ''}`}
+                          className={`calendar-day ${d.getMonth() !== month.getMonth() ? 'outside' : ''} ${dateKey(d) === dateKey(today) ? 'is-today' : ''} ${selectedDay && dateKey(d) === dateKey(selectedDay) ? 'is-selected' : ''} ${vacation ? 'is-vacation' : ''}`}
                         >
                           <span>{d.getDate()}</span>
                           <i
@@ -835,18 +824,6 @@ function Home() {
                       <i className="today-dot" /> Hoy
                     </span>
                   </div>
-                  <ShiftPicker
-                    active={shiftMode}
-                    picked={picked}
-                    shifts={shifts}
-                    saving={saving}
-                    onToggle={() => {
-                      setShiftMode(!shiftMode)
-                      setPicked([])
-                      setVacationMode(false)
-                    }}
-                    onChange={(next) => persist({ shifts: next })}
-                  />
                   <div className="calendar-summary">
                     {selectedDay ? (
                       <>
@@ -871,6 +848,15 @@ function Home() {
                         )}
                         {!selectedVacation && !selectedShifts.length && (
                           <p>Un día sin alarmas. Disfruta del descanso.</p>
+                        )}
+                        {!selectedVacation && (
+                          <ShiftPicker
+                            key={dateKey(selectedDay)}
+                            date={dateKey(selectedDay)}
+                            shifts={shifts}
+                            saving={saving}
+                            onChange={(next) => persist({ shifts: next })}
+                          />
                         )}
                         <button
                           className="text-button"
